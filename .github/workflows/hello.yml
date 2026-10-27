@@ -1,1 +1,32 @@
+name: GitHub Action
 
+on:
+  push:
+    branches:
+      - main
+
+  workflow_dispatch:
+
+jobs:
+  hello-world:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Print welcome message
+        run: echo "Hello from GitHub Actions!"
+
+      - name: Display runner information
+        run: |
+          echo "Operating System:"
+          uname -a
+
+          echo "Current User:"
+          whoami
+
+          echo "Working Directory:"
+          pwd
+
+      - name: Run Python
+        run: |
+          python3 --version
+          python3 -c "print('Python executed successfully!')"
