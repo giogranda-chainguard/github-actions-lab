@@ -1,4 +1,4 @@
-FROM cgr.dev/chainguard-private/python:3.14-dev
+FROM cgr.dev/0-cve.com/python:3.14-dev
 
 WORKDIR /app
 
