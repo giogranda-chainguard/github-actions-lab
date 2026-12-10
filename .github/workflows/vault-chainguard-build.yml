@@ -12,7 +12,7 @@ on:
 
 env:
   AWS_REGION: us-east-1            
-  ECR_REPOSITORY: chainguard-demo  
+  ECR_REPOSITORY: ecr-chainguard  
   IMAGE_TAG: ${{ github.sha }}
   VAULT_JWT_ROLE: gh-demo
   VAULT_AUDIENCE: https://github.com/giogranda-chainguard
