@@ -1,0 +1,6 @@
+.netrc
+pip.conf
+*.tar
+.DS_Store
+__pycache__/
+*.pyc

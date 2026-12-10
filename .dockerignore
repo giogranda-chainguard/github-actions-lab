@@ -1,0 +1,6 @@
+.git
+.github
+.netrc
+pip.conf
+*.md
+*.pyc

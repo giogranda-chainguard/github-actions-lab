@@ -1,0 +1,109 @@
+name: Build with Vault-issued Chainguard credentials
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - Dockerfile
+      - app.py
+      - requirements.txt
+      - .github/workflows/vault-chainguard-build.yml
+  workflow_dispatch:
+
+env:
+  AWS_REGION: us-east-1            
+  ECR_REPOSITORY: chainguard-demo  
+  IMAGE_TAG: ${{ github.sha }}
+  VAULT_JWT_ROLE: gh-demo
+  VAULT_AUDIENCE: https://github.com/giogranda-chainguard
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get Chainguard image and Python credentials from Vault
+        uses: hashicorp/vault-action@v3
+        with:
+          url: ${{ vars.VAULT_ADDR }}
+          method: jwt
+          role: ${{ env.VAULT_JWT_ROLE }}
+          jwtGithubAudience: ${{ env.VAULT_AUDIENCE }}
+          secrets: |
+            chainguard/creds/image-ci username  | CG_IMAGE_USER ;
+            chainguard/creds/image-ci password  | CG_IMAGE_PASS ;
+            chainguard/creds/python-ci username | CG_PY_USER ;
+            chainguard/creds/python-ci password | CG_PY_PASS
+
+      - name: Log in to cgr.dev (pull base image)
+        uses: docker/login-action@v3
+        with:
+          registry: cgr.dev
+          username: ${{ env.CG_IMAGE_USER }}
+          password: ${{ env.CG_IMAGE_PASS }}
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build image (credentials passed as build secrets only)
+        uses: docker/build-push-action@v6
+        env:
+          NETRC: machine libraries.cgr.dev login ${{ env.CG_PY_USER }} password ${{ env.CG_PY_PASS }}
+          PIP_CONF: |
+            [global]
+            index-url = https://libraries.cgr.dev/python/simple/
+        with:
+          context: .
+          push: false
+          load: true
+          tags: demo:${{ env.IMAGE_TAG }}
+          secret-envs: |
+            netrc=NETRC
+            pip_conf=PIP_CONF
+
+      - name: Save image for the push job
+        run: docker save demo:${{ env.IMAGE_TAG }} -o image.tar
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image
+          path: image.tar
+          retention-days: 1
+
+  push:
+    needs: build
+    runs-on: ubuntu-latest   # TODO: match the runner used above
+    # environment: production  # optional: add required reviewers for an approval gate
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: image
+
+      - name: Get AWS credentials from Vault
+        uses: hashicorp/vault-action@v3
+        with:
+          url: ${{ vars.VAULT_ADDR }}
+          method: jwt
+          role: ${{ env.VAULT_JWT_ROLE }}
+          jwtGithubAudience: ${{ env.VAULT_AUDIENCE }}
+          secrets: |
+            aws-ecr/sts/ecr-push access_key     | AWS_ACCESS_KEY_ID ;
+            aws-ecr/sts/ecr-push secret_key     | AWS_SECRET_ACCESS_KEY ;
+            aws-ecr/sts/ecr-push security_token | AWS_SESSION_TOKEN
+
+      - name: Log in to ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Load, tag and push
+        run: |
+          docker load -i image.tar
+          TARGET="${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ env.IMAGE_TAG }}"
+          docker tag demo:${{ env.IMAGE_TAG }} "$TARGET"
+          docker push "$TARGET"
