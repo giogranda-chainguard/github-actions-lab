@@ -2,18 +2,20 @@
 
 ![Pipeline demo](docs/demo.gif)
 
-This repo demonstrates a GitHub Actions pipeline that builds a container image from Chainguard sources and pushes it to AWS ECR **without any long-lived credentials stored in GitHub**. HashiCorp Vault brokers every credential, using the Chainguard secrets engine for pull tokens and the AWS secrets engine for push credentials.
+This repo demonstrates a GitHub Actions pipeline that builds a container image with first party code and artifacts from Chainguard sources then pushes it to AWS ECR **without any long-lived credentials stored in GitHub**. HashiCorp Vault brokers every credential, using the Chainguard secrets engine for pull tokens and the AWS secrets engine for push credentials. The end result is a container images packaged with first party code built on top of chainguard images and libraries ready to deploy in EKS. This is a sample but demonstrates a pipelines ability to prepackage images in a secure way both in terms of not leaving any credentials exposed and built with secure components. The general pattern can be platform agnostic; Vault itself facilitates credential management across various ecosystems and tool sets. 
+
 
 ## How it works
 
 1. **Authenticate.** The workflow proves its identity to Vault with GitHub's OIDC token (JWT auth, role `gh-demo`, bound to this repository and branch).
 2. **Mint Chainguard tokens.** Vault issues short-lived pull tokens from the Chainguard engine:
+The chainguard secrets engine uses an assumed identity and AWS IAM OIDC for authentication into Chainguard. 
    - `chainguard/creds/image-ci` for pulling the base image from `cgr.dev`
    - `chainguard/creds/python-ci` for installing packages from Chainguard Libraries
-3. **Build.** Docker Buildx mounts the tokens as BuildKit secrets, so they exist only while `pip install` runs and never land in an image layer.
-4. **Ship.** The push job logs in to Vault again and reads 15-minute AWS STS credentials from `aws-ecr/sts/ecr-push`, then pushes the image to ECR.
+4. **Build.** Docker Buildx mounts the tokens as BuildKit secrets, so they exist only while `pip install` runs and never land in an image layer.
+5. **Ship.** The push job logs in to Vault again and reads 15-minute AWS STS credentials from `aws-ecr/sts/ecr-push`, then pushes the image to ECR.
 
-Nothing is stored as a GitHub secret. The only repository variable is `VAULT_ADDR`.
+Nothing is stored as a GitHub secret. The only repository variable is `VAULT_ADDR`. TTL's for credentials can be adjusted accordingly to minimize the life of the credentials spawned while not interrupting the workflow. 
 
 ## Files
 
@@ -43,6 +45,10 @@ The assumed IAM role needs push access scoped to one repository:
 
 - `ecr:GetAuthorizationToken` on `*`
 - On the repository ARN: `ecr:BatchCheckLayerAvailability`, `ecr:BatchGetImage`, `ecr:GetDownloadUrlForLayer`, `ecr:InitiateLayerUpload`, `ecr:UploadLayerPart`, `ecr:CompleteLayerUpload`, `ecr:PutImage`
+
+## Chaingard setup
+
+- Assumed identity service account setup for Vault secrets engine to interact with and mint ephemeral credentials. 
 
 ## Configuration
 
