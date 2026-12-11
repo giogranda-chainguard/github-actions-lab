@@ -75,7 +75,7 @@ jobs:
 
   push:
     needs: build
-    runs-on: ubuntu-latest   # TODO: match the runner used above
+    runs-on: ubuntu-latest   
     # environment: production  # optional: add required reviewers for an approval gate
     permissions:
       id-token: write
