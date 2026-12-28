@@ -40,7 +40,7 @@ jobs:
             chainguard/creds/python-ci password | CG_PY_PASS
 
       - name: Log in to cgr.dev (pull base image)
-        uses: chainguard-actions/docker-login-action@
+        uses: chainguard-actions/docker-login-action@v3.7.0
         with:
           registry: cgr.dev
           username: ${{ env.CG_IMAGE_USER }}
